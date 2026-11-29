@@ -330,7 +330,9 @@ function bestMonth(){ const m={}; real(S.appts).forEach(a=>{ if(a.date){ const k
 const MILESTONES=[
   ...[1,10,25,50,100,250,500].map(n=>({key:"sets-"+n,group:"Sets done",icon:"\ud83d\udc85",title:n===1?"First set!":`${n} sets done`,need:n,val:()=>real(S.appts).filter(a=>a.status==="Done").length})),
   ...[500,1000,2000,3000,5000].map(n=>({key:"month-"+n,group:"Best month",icon:"\ud83d\udcb0",title:`First $${n.toLocaleString()} month`,need:n,money:true,val:bestMonth})),
-  ...[10,25,50,100].map(n=>({key:"clients-"+n,group:"Clients",icon:"\ud83d\udc96",title:`${n} clients`,need:n,val:()=>real(S.clients).length})),
+  ...[10,25,50,100].map(n=>({key:"clients-"+n,group:"Clients",icon:"\ud83d\udc96",title:`${n} total clients`,need:n,val:()=>real(S.clients).length})),
+  ...[5,15,50].map(n=>({key:"reviews-"+n,group:"Reviews",icon:"\u2b50",title:n===15?"15+ reviews":`${n} reviews`,need:n,val:()=>real(S.appts).filter(a=>a.review).length})),
+  {key:"slay-4h",group:"Speed",icon:"\u23f1\ufe0f",title:"Full Slay under 4 hours",need:1,speed:240,val:()=>real(S.appts).some(a=>a.status==="Done"&&a.service==="slay"&&+a.duration>0&&+a.duration<240)?1:0},
   ...[1,5,10,25].map(n=>({key:"ref-"+n,group:"Referrals",icon:"\ud83d\udc8c",title:n===1?"First referral":`${n} referrals`,need:n,val:()=>real(S.clients).filter(c=>c.source==="Referral").length})),
   ...[1,5,10].map(n=>({key:"cards-"+n,group:"Loyalty cards",icon:"\u2726",title:n===1?"First full card":`${n} full cards`,need:n,val:()=>real(S.clients).reduce((t,c)=>t+cardsOf(c),0)})),
   ...[1,10,25].map(n=>({key:"press-"+n,group:"Press-ons",icon:"\ud83d\udce6",title:n===1?"First press-on order":`${n} press-on orders`,need:n,val:()=>real(S.presson).filter(p=>PRESS_PAID.includes(p.status)).length}))];
@@ -356,10 +358,11 @@ function checkMilestones(){
 }
 function trophyShelf(){
   const items=[]; const fmt=(m,v)=>m.money?money(v):Math.floor(v);
+  const bestSlay=()=>{ const d=real(S.appts).filter(a=>a.status==="Done"&&a.service==="slay"&&+a.duration>0).map(a=>+a.duration); return d.length?Math.min(...d):0; };
   [...new Set(MILESTONES.map(m=>m.group))].forEach(g=>{ const ms=MILESTONES.filter(m=>m.group===g);
     ms.forEach((m,i)=>{ const v=m.val(), got=v>=m.need, prevGot=i===0||ms[i-1].val()>=ms[i-1].need;
       if(got) items.push(`<div class="badge"><div class="medal">${m.icon}</div><b>${esc(m.title)}</b></div>`);
-      else if(prevGot) items.push(`<div class="badge locked"><div class="medal">${m.icon}</div><b>${esc(m.title)}</b><small>${fmt(m,v)} / ${fmt(m,m.need)}</small></div>`); }); });
+      else if(prevGot) items.push(`<div class="badge locked"><div class="medal">${m.icon}</div><b>${esc(m.title)}</b><small>${m.speed?(bestSlay()?`Best: ${fmtDur(bestSlay())}`:"Not timed yet"):`${fmt(m,v)} / ${fmt(m,m.need)}`}</small></div>`); }); });
   return `<div class="panel"><h3>Trophy shelf</h3><div class="shelf">${items.join("")}</div></div>`;
 }
 
@@ -467,6 +470,7 @@ const SCHEMA = {
     {k:"clientName",l:"Client",t:"text",list:true,full:true,req:true},
     {k:"source",l:"How they booked",t:"select",o:opt(SOURCES)},{k:"referredBy",l:"Referred by (if referral)",t:"text"},
     {k:"date",l:"Date",t:"date",req:true},{k:"time",l:"Time",t:"time"},
+    {k:"duration",l:"Time taken (minutes)",t:"number"},
     {s:"The set"},
     {k:"service",l:"Set",t:"select",o:opt(SETS),full:true},
     {k:"extension",l:"Extensions",t:"select",o:opt(EXT)},{k:"hardGel",l:"Hard gel overlay (+$8)",t:"check"},
@@ -627,13 +631,38 @@ function rToday(){
   </div>
   ${ms.bySet.length?`<div class="panel"><h3>${allTime?"Set mix, all time":"Set mix this month"}</h3><div class="mix" role="img" aria-label="${ms.bySet.map(r=>esc(r.name)+": "+r.n).join(", ")}">${ms.bySet.map(r=>`<span class="tier-${r.id}" style="flex:${r.n}"></span>`).join("")}</div><div class="scroll" style="margin-top:12px"><table><tr><th>Set</th><th class="r">Done</th><th class="r">Takings</th></tr>${ms.bySet.map(r=>`<tr><td><span class="dot tier-${r.id}"></span>${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${money(r.sum)}</td></tr>`).join("")}</table></div></div>`:""}`;
 }
+const fmtDur=m=>{ m=Math.round(+m||0); if(!m) return "\u2014"; const h=Math.floor(m/60), r=m%60; return h?`${h}h${r?" "+r+"m":""}`:`${r}m`; };
+const elapsedMin=a=>a.startedAt?Math.max(1,Math.round((Date.now()-a.startedAt)/60000)):0;
+function timeStats(m){
+  const done=real(S.appts).filter(a=>a.status==="Done"&&+a.duration>0&&(!m||(a.date||"").startsWith(m)));
+  return SETS.filter(x=>x.id!=="none").map(x=>{ const ds=done.filter(a=>a.service===x.id).map(a=>+a.duration); return {id:x.id,name:x.name.split(" \u00b7 ")[0],n:ds.length,avg:ds.length?ds.reduce((t,v)=>t+v,0)/ds.length:0,best:ds.length?Math.min(...ds):0}; }).filter(r=>r.n);
+}
+function rebookStats(m){
+  const key=n=>(n||"").trim().toLowerCase(), all=real(S.appts);
+  const visits=all.filter(a=>a.status==="Done"&&(a.date||"").startsWith(m));
+  const again=visits.filter(v=>all.some(o=>o!==v&&key(o.clientName)===key(v.clientName)&&(o.status==="Done"||o.status==="Booked")&&(o.date||"")>(v.date||"")));
+  const byClient={}; all.filter(a=>a.status==="Done").forEach(a=>{ const k=key(a.clientName); byClient[k]=(byClient[k]||0)+1; });
+  const cl=Object.values(byClient);
+  return {visits:visits.length,again:again.length,rate:visits.length?Math.round(again.length/visits.length*100):null,returning:cl.length?Math.round(cl.filter(n=>n>=2).length/cl.length*100):null,clients:cl.length};
+}
+function timePanel(m){
+  const ts=timeStats(m), rb=rebookStats(m);
+  return `<div class="panel"><h3>Time & rebooking</h3>
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat"><span>Rebook rate</span><b>${rb.rate==null?"\u2014":rb.rate+"%"}</b><small class="hello-sub">${rb.visits?`${rb.again} of ${rb.visits} visits booked again`:"No finished sets this month"}</small></div>
+      <div class="stat"><span>Returning clients</span><b>${rb.returning==null?"\u2014":rb.returning+"%"}</b><small class="hello-sub">came 2+ times, all time</small></div>
+    </div>
+    ${ts.length?`<div class="scroll"><table><tr><th>Set</th><th class="r">Timed</th><th class="r">Average</th><th class="r">Fastest</th></tr>${ts.map(r=>`<tr><td><span class="dot tier-${r.id}"></span>${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${fmtDur(r.avg)}</td><td class="r">${fmtDur(r.best)}</td></tr>`).join("")}</table></div>`
+      :`<p class="empty" style="padding:4px">Tap <b>Start \u23f1</b> on a booking when you begin, and Checkout records how long the set took.</p>`}
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Rebook rate: finished sets this month where the client has booked or come back since.</p></div>`;
+}
 function apptRow(a,showDay){
   const t=today(), quick = a.status==="Booked" && a.date && a.date<=t;
   return `<div class="row" tabindex="0" data-edit="appts:${a.id}">
     <div class="when">${showDay?`<div style="font-size:12px;color:var(--muted);font-weight:500">${fmtShort(a.date)}</div>`:""}${fmtTime(a.time)}</div>
     <div class="mid"><div class="t">${esc(a.clientName)}${exChip(a)} <span class="tier tier-${esc(a.service||"none")}">${esc(byId(SETS,a.service).name.split(" \u00b7 ")[0])}</span></div><div class="s">${esc(apptSummary(a).split(" \u00b7 ").slice(1).join(" \u00b7 ")||"")}${a.design?" · "+esc(a.design):""}</div></div>
     <div class="end"><span class="num">${money(a.price)}${+a.tip&&a.status==="Done"?` <span style="color:var(--muted);font-size:12px">+${money(a.tip)} tip</span>`:""}</span>
-    ${quick?`<button class="mini primary" data-checkout="${a.id}">Checkout</button>`:statusChip(a.status)}</div></div>`;
+    ${quick?`<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${a.startedAt?`<span class="chip warn" data-timer="${a.startedAt}">\u23f1 ${fmtDur(elapsedMin(a))}</span>`:(a.date===t?`<button class="mini" data-start="${a.id}">Start \u23f1</button>`:"")}<button class="mini primary" data-checkout="${a.id}">Checkout</button></span>`:`${statusChip(a.status)}${a.status==="Done"&&+a.duration?`<span class="hello-sub" style="font-size:12px">\u23f1 ${fmtDur(a.duration)}</span>`:""}`}</div></div>`;
 }
 function rBookings(){
   const t=today(); let rows=[...S.appts];
@@ -736,6 +765,7 @@ function rMoney(){
     <div class="mid"><div class="t">${esc(e.item)}${exChip(e)}</div><div class="s">${esc([e.lines&&e.lines.length?e.lines.length+" item"+(e.lines.length>1?"s":""):"",e.category,e.supplier].filter(Boolean).join(" · "))}</div></div>
     <div class="end"><span class="num">${money(e.amount)}</span>${e.arrival==="On the way"?`<button type="button" class="mini primary" data-recv="${e.id}">Mark received</button>`:""}</div></div>`).join("") || `<p class="empty">No expenses logged for this month. Add supply runs, lamps, packaging and ads to see your real profit.</p>`}</div></div>
   ${trophyShelf()}
+  ${timePanel(m)}
   ${reviewsPanel(m)}
   ${paynowPanel()}
   <div class="panel"><h3>Backup</h3><p style="color:var(--muted);font-size:14px;margin:0 0 10px">Download a copy of everything to keep somewhere safe. You can load it back here any time.</p>
@@ -825,7 +855,7 @@ const coRef=a=>("QIQI "+(a.clientName||"").split(" ")[0].toUpperCase().replace(/
 function startCheckout(id){
   const a=S.appts.find(x=>x.id===id); if(!a) return;
   if($("#dlg").open) $("#dlg").close();
-  CO={id,step:1,ticks:{pricing:false,colour:false,design:false},comment:"",reward:loyaltyFor(a),applyReward:true};
+  CO={id,step:1,ticks:{pricing:false,colour:false,design:false},comment:"",reward:loyaltyFor(a),applyReward:true,duration:+a.duration||elapsedMin(a)};
   $("#co").hidden=false; document.body.style.overflow="hidden"; renderCo(); $("#co").scrollTop=0;
 }
 function closeCo(){ CO=null; $("#co").hidden=true; $("#co").classList.remove("co-client"); document.body.style.overflow=""; }
@@ -841,7 +871,7 @@ function renderCo(){
       <div class="panel" style="display:grid;gap:10px">${rcptHTML(a).replace('class="rcpt"','class="rcpt" style="color:var(--ink)"')}
       ${r&&r.amount?`<label class="chk" style="padding-top:0"><input type="checkbox" id="coreward" ${CO.applyReward?"checked":""}> Apply loyalty reward (this set is chop ${r.nx})</label>`:""}
       ${r&&r.none?`<div class="chip ok" style="white-space:normal">This set is chop 4: a free add-on (up to $8) is due, but none was added. Edit the booking to add one.</div>`:""}
-      ${r&&r.nx===8&&!r.amount?"":""}</div>
+      <label for="codur" style="margin-top:4px">Time taken (minutes)${a.startedAt&&!+a.duration?" \u00b7 from your timer":""}<input id="codur" type="number" min="0" step="5" inputmode="numeric" value="${CO.duration||""}" placeholder="e.g. 150" style="max-width:160px"></label></div>
       ${META.settings.paynow?"":`<div class="notice">PayNow isn't set up yet, so no QR will show. Upload your PayNow QR in Money \u2192 PayNow.</div>`}
       <div class="loy-btns"><button type="button" data-edit="appts:${a.id}">Edit booking</button><button type="button" class="primary" data-costep="2" style="flex:1">Show client \u2192</button></div>
       <p class="hello-sub" style="margin:0">Next, hand your phone to ${esc(first)}. They'll see the bill, pay with PayNow and tick how happy they are.</p>`;
@@ -887,10 +917,12 @@ async function finishCheckout(paid){
   const T=coTotals(a), review={pricing:!!CO.ticks.pricing,colour:!!CO.ticks.colour,design:!!CO.ticks.design,comment:CO.comment.trim(),at:Date.now()};
   if(!paid){ try{ await db.collection("appointments").doc(a.id).update({review}); toast("Review saved. Booking left open until paid."); }catch(err){ handleWriteErr(err); } closeCo(); return; }
   Object.assign(a,{review,paid:true,paidAt:Date.now(),loyaltyReward:T.reward});
+  const CO_duration=CO.duration;
   closeCo(); openForm("appts",a.id); $("#dlg").classList.add("ghost-submit");
   $("#f_status").value="Done";
   if(T.reward){ $("#f_discount").value=round2((+a.discount||0)+T.reward); }
   editing.touched=true; $("#f_price").value=T.total;
+  if(CO_duration) $("#f_duration").value=CO_duration;
   $("#frm").requestSubmit();
 }
 
@@ -1076,6 +1108,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.addline!==undefined && editing){ editing.lines.push({supplyId:"",qty:1,cost:""}); renderLines(); const sel=$("#lines .line:last-of-type select"); if(sel) sel.focus(); return; }
   if(t.dataset.rmline!==undefined && editing){ editing.lines.splice(+t.dataset.rmline,1); renderLines(); updateOrderTotal(); return; }
   if(t.dataset.neworder!==undefined){ const low=S.supplies.filter(isLow); openForm("expenses",null,{arrival:"On the way",category:"Supplies",lines:t.dataset.neworder==="low"?low.map(x=>({supplyId:x.id,qty:1,cost:+x.unitCost||""})):[{supplyId:"",qty:1,cost:""}]}); return; }
+  if(t.dataset.start){ e.stopPropagation(); try{ await db.collection("appointments").doc(t.dataset.start).update({startedAt:Date.now()}); toast("Timer started \u23f1 Good luck!"); }catch(err){ handleWriteErr(err); } return; }
   if(t.dataset.checkout){ e.stopPropagation(); startCheckout(t.dataset.checkout); return; }
   if(t.dataset.coclose!==undefined){ closeCo(); return; }
   if(t.dataset.costep){ if(CO){ CO.step=+t.dataset.costep; renderCo(); $("#co").scrollTop=0; } return; }
@@ -1113,6 +1146,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ") && e.target.matches("[data-edit]")){ e.preventDefault(); e.target.click(); }});
 document.addEventListener("input",e=>{
   if(e.target.id==="cocomment"&&CO){ CO.comment=e.target.value; return; }
+  if(e.target.id==="codur"&&CO){ CO.duration=Math.max(0,Math.round(+e.target.value||0)); return; }
   if(e.target.id==="cq"){ view.cq=e.target.value; const pos=e.target.selectionStart; render(); const el=$("#cq"); el.focus(); el.setSelectionRange(pos,pos); return; }
   if(e.target.id==="month"){ if(e.target.value){ view.month=e.target.value; render(); } return; }
   if(editing && editing.kind==="expenses"){
@@ -1174,6 +1208,7 @@ function route(){ const h=location.hash.slice(1); tab=["today","bookings","clien
 window.addEventListener("hashchange",route);
 
 /* ---------- data ---------- */
+setInterval(()=>{ document.querySelectorAll("[data-timer]").forEach(el=>{ el.textContent="\u23f1 "+fmtDur(Math.max(1,Math.round((Date.now()-(+el.dataset.timer))/60000))); }); },30000);
 (function start(){
   route();
   if(!CONFIGURED){ dbState="setup"; render(); return; }
