@@ -477,7 +477,8 @@ const SCHEMA = {
     {k:"duration",l:"Time taken (minutes)",t:"number"},
     {s:"The set"},
     {k:"service",l:"Set",t:"select",o:opt(SETS),full:true},
-    {k:"pressTier",l:"Press-on set bought (for application)",t:"select",o:opt(PRESS_SET)},{k:"pressLong",l:"Long press-ons (+$5)",t:"check"},
+    {k:"pressOrder",l:"Applying a press-on order they already paid",t:"select",dyn:v=>pressOrderOpts(v),full:true},
+    {k:"pressTier",l:"Or press-on set paid today (one-off)",t:"select",o:opt(PRESS_SET)},{k:"pressLong",l:"Long press-ons (+$5)",t:"check"},
     {k:"extension",l:"Extensions",t:"select",o:opt(EXT)},{k:"hardGel",l:"Hard gel overlay (+$8)",t:"check"},
     {k:"length",l:"Length",t:"select",o:opt(LENGTHS)},{k:"shape",l:"Shape",t:"select",o:opt(SHAPES)},
     {k:"singleExt",l:"Single nail ext. ($3/nail)",t:"number"},{k:"repair",l:"Nail repair ($2/nail)",t:"number"},
@@ -571,6 +572,7 @@ function monthSummary(m){
 }
 function apptSummary(a){
   const bits=[byId(SETS,a.service).name.split(" · ")[0]];
+  if(linkedOrder(a)) bits.push("their paid press-ons");
   if(a.pressTier) bits.push(byId(PRESS,a.pressTier).name+" press-ons"+(a.pressLong?" (long)":""));
   if(a.extension && a.extension!=="none") bits.push(byId(EXT,a.extension).name.split(" (")[0]);
   if(a.hardGel) bits.push("hard gel");
@@ -824,8 +826,16 @@ function reviewsPanel(m){
 
 /* ---------- checkout ---------- */
 let CO=null;
+function pressOrderOpts(v){
+  const me=(v.clientName||"").trim().toLowerCase();
+  const list=real(S.presson).filter(p=>PRESS_PAID.includes(p.status)||p.id===v.pressOrder)
+    .sort((a,b)=>((b.clientName||"").trim().toLowerCase()===me)-((a.clientName||"").trim().toLowerCase()===me)||(b.ordered||"").localeCompare(a.ordered||""));
+  return [{v:"",l:"None"}].concat(list.map(p=>({v:p.id,l:`${p.clientName} \u00b7 ${byId(PRESS,p.tier).name}${p.long?" (long)":""} \u00b7 paid ${fmtShort(p.ordered)||""}`})));
+}
+const linkedOrder=a=>a.pressOrder?S.presson.find(p=>p.id===a.pressOrder):null;
 function breakdown(a){
-  const L=[]; const set=byId(SETS,a.service);
+  const L=[];
+  const po=linkedOrder(a); if(po) L.push([`Press-on set \u00b7 ${byId(PRESS,po.tier).name}${po.long?" (long)":""}, paid upfront${po.ordered?" "+fmtShort(po.ordered):""}`,0,"paid \u2713"]); const set=byId(SETS,a.service);
   if(set.id==="pressapply") L.push(["Press-on application (cuticle work + solid nail gel glue)",set.price]);
   else if(set.price) L.push([set.name.split(" \u00b7 ")[0]+(a.design?` \u00b7 ${a.design}`:""),set.price]);
   if(a.pressTier) L.push([`Press-on set \u00b7 ${byId(PRESS,a.pressTier).name}${a.pressLong?" (long)":""}`,pressSetPrice(a)]);
@@ -841,7 +851,7 @@ function breakdown(a){
   return L;
 }
 function loyaltyFor(a){
-  if(a.chopped) return null; const c=clientByName(a.clientName); const nx=c?nextChop(c):1;
+  if(a.chopped||a.pressOrder) return null; const c=clientByName(a.clientName); const nx=c?nextChop(c):1;
   if(nx===8) return {nx,label:"Loyalty reward \u00b7 chop 8 ($15 off)",amount:15};
   if(nx===4){ const addons=(a.hardGel?8:0)+(+a.charms||0); const amt=Math.min(8,addons); return {nx,label:amt?"Loyalty reward \u00b7 free add-on":"Loyalty reward \u00b7 free add-on",amount:amt,none:!amt}; }
   return {nx,amount:0};
@@ -853,7 +863,7 @@ function coTotals(a){
 }
 function rcptHTML(a){
   const T=coTotals(a);
-  return `<table class="rcpt">${breakdown(a).map(([l,v])=>`<tr class="${v<0?"neg":""}"><td>${esc(l)}</td><td class="r">${v===0?"free":(v<0?"\u2212"+money(-v):money(v))}</td></tr>`).join("")}
+  return `<table class="rcpt">${breakdown(a).map(([l,v,tag])=>`<tr class="${v<0?"neg":""}"><td>${esc(l)}</td><td class="r">${tag?esc(tag):v===0?"free":(v<0?"\u2212"+money(-v):money(v))}</td></tr>`).join("")}
     ${T.reward?`<tr class="neg"><td>\u2726 ${esc(CO.reward.label)}</td><td class="r">\u2212${money(T.reward)}</td></tr>`:""}
     <tr class="tot"><td>Total</td><td class="r">${money(T.total)}</td></tr>
     ${T.dep?`<tr class="neg"><td>Deposit paid</td><td class="r">\u2212${money(T.dep)}</td></tr>`:""}
@@ -1007,7 +1017,7 @@ function openForm(kind,id,preset){
     if(f.lines){ h+=`<div class="full lines" id="lines"></div>`; return; }
     const id="f_"+f.k, val=v[f.k]??"", cls=f.full?"full":"";
     if(f.t==="check") h+=`<label class="chk ${cls}"><input type="checkbox" id="${id}" ${val?"checked":""}> ${f.l}</label>`;
-    else if(f.t==="select") h+=`<label class="${cls}">${f.l}<select id="${id}">${f.o.map(o=>`<option value="${esc(o.v)}" ${o.v===val?"selected":""}>${esc(o.l)}</option>`).join("")}</select></label>`;
+    else if(f.t==="select") h+=`<label class="${cls}">${f.l}<select id="${id}">${(f.dyn?f.dyn(v):f.o).map(o=>`<option value="${esc(o.v)}" ${o.v===val?"selected":""}>${esc(o.l)}</option>`).join("")}</select></label>`;
     else if(f.t==="textarea") h+=`<label class="${cls}">${f.l}<textarea id="${id}">${esc(val)}</textarea></label>`;
     else h+=`<label class="${cls}">${f.l}<input id="${id}" type="${f.t==="money"||f.t==="number"?"number":f.t}" ${f.t==="money"?'step="0.01" min="0" inputmode="decimal"':""}${f.t==="number"?'step="1" min="0" inputmode="numeric"':""} ${f.list?'list="names" autocomplete="off"':""}${f.promo?'list="promos" autocomplete="off"':""} ${f.req?"required":""} value="${esc(val)}"></label>`;
   });
@@ -1046,7 +1056,7 @@ async function save(e){
   e.preventDefault();
   const {kind,id,rec}=editing, sc=SCHEMA[kind]; let v=readForm();
   if(rec){ const {id:_x,...old}=rec; v={...old,...v}; v.createdAt=rec.createdAt||Date.now(); } else v.createdAt=Date.now();
-  const earns=(kind==="appts"&&v.status==="Done")||(kind==="presson"&&PRESS_PAID.includes(v.status));
+  const earns=(kind==="appts"&&v.status==="Done"&&!v.pressOrder)||(kind==="presson"&&PRESS_PAID.includes(v.status));
   const doChop=earns && !(rec&&rec.chopped) && !!v.clientName;
   if(doChop) v.chopped=true;
   let chopped=null, refMsg=""; const why=kind==="appts"?"set":"press-on";
