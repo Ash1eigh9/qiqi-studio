@@ -462,7 +462,8 @@ const apptCalc = v => {
   return byId(SETS,v.service).price + byId(EXT,v.extension).price + (v.hardGel?8:0)
     + n("singleExt")*3 + n("repair")*2 + n("charms") + byId(REMOVAL,v.removal).price - n("discount");
 };
-const pressCalc = v => byId(PRESS,v.tier).price + (v.long?5:0) + (+v.extras||0);
+const PRESS_APPLY = 12;
+const pressCalc = v => byId(PRESS,v.tier).price + (v.long?5:0) + (v.apply?PRESS_APPLY:0) + (+v.extras||0);
 
 /* ---------- schemas ---------- */
 const SCHEMA = {
@@ -499,6 +500,7 @@ const SCHEMA = {
     {k:"tier",l:"Tier",t:"select",o:opt(PRESS)},{k:"long",l:"Long (+$5)",t:"check"},
     {k:"shape",l:"Shape",t:"select",o:opt(SHAPES)},{k:"length",l:"Length",t:"select",o:opt(LENGTHS)},
     {k:"sizes",l:"Sizes (thumb → pinky)",t:"text"},{k:"extras",l:"Extra charms / 3D ($)",t:"money"},
+    {k:"apply",l:"Application in studio (+$12): cuticle work + solid nail gel glue",t:"check",full:true},
     {k:"design",l:"Design notes",t:"text",full:true},{k:"promo",l:"Promo / offer used",t:"text",promo:true,full:true},
     {calc:true},
     {k:"price",l:"Set price charged ($)",t:"money",auto:true},{k:"status",l:"Status",t:"select",o:opt(PRESS_STATUS)},
@@ -725,7 +727,7 @@ function rPress(){
   return `<div class="bar"><h2>Press-on orders</h2><div class="grp">${seg("po",[["active","In progress"],["all","All"]])}<button class="primary" data-new="presson">New order</button></div></div>
   <div class="panel"><div class="list">${rows.map(p=>`<div class="row" tabindex="0" data-edit="presson:${p.id}">
     <div class="when"><div style="font-size:12px;color:var(--muted);font-weight:500">ship by</div>${p.due?fmtShort(p.due):"—"}</div>
-    <div class="mid"><div class="t">${esc(p.clientName)}${exChip(p)}</div><div class="s">${esc([byId(PRESS,p.tier).name,p.long?"long":"",p.shape,p.sizes?"sizes "+p.sizes:""].filter(Boolean).join(" · "))}${p.tracking?` · tracking <span class="num">${esc(p.tracking)}</span>`:""}</div></div>
+    <div class="mid"><div class="t">${esc(p.clientName)}${exChip(p)}</div><div class="s">${esc([byId(PRESS,p.tier).name,p.long?"long":"",p.apply?"applied in studio":"",p.shape,p.sizes?"sizes "+p.sizes:""].filter(Boolean).join(" · "))}${p.tracking?` · tracking <span class="num">${esc(p.tracking)}</span>`:""}</div></div>
     <div class="end"><span class="num">${money((+p.price||0)+(+p.postageCharged||0))}</span>${statusChip(p.status)}${p.due&&p.due<t&&["Paid","Making","Ready to ship"].includes(p.status)?'<span class="chip bad">late</span>':""}</div></div>`).join("") || `<p class="empty">No press-on orders ${view.po==="active"?"in progress":"yet"}. Each order tracks sizes, postage and tracking numbers.</p>`}</div></div>`;
 }
 function rSupplies(){
@@ -940,7 +942,7 @@ function historyHTML(c){
   S.appts.filter(a=>same(a.clientName)).forEach(a=>{ const counted=a.status==="Done", amt=counted?(+a.price||0)+(+a.tip||0):0;
     rows.push({d:a.date||"",html:`<span>${fmtShort(a.date)||"No date"} \u00b7 <span class="tier tier-${esc(a.service||"none")}">${esc(byId(SETS,a.service).name.split(" \u00b7 ")[0])}</span>${counted&&+a.tip?` <span style="color:var(--muted);font-size:12px">incl. ${money(a.tip)} tip</span>`:""}${a.review?` <span style="font-size:12px" title="Pricing clear · Colour · Design">${reviewIcons(a.review)}</span>`:""}</span><span class="num">${counted?money(amt):`<span class="chip ${a.status==="Booked"?"":"bad"}">${esc(a.status)}</span>`}</span>`}); });
   S.presson.filter(p=>same(p.clientName)).forEach(p=>{ const amt=pressIncome(p);
-    rows.push({d:p.ordered||"",html:`<span>${fmtShort(p.ordered)||"No date"} \u00b7 Press-ons (${esc(byId(PRESS,p.tier).name)})${+p.postageCharged&&amt?` <span style="color:var(--muted);font-size:12px">incl. ${money(p.postageCharged)} postage</span>`:""}</span><span class="num">${amt?money(amt):`<span class="chip">${esc(p.status)}</span>`}</span>`}); });
+    rows.push({d:p.ordered||"",html:`<span>${fmtShort(p.ordered)||"No date"} \u00b7 Press-ons (${esc(byId(PRESS,p.tier).name)}${p.apply?" + application":""})${+p.postageCharged&&amt?` <span style="color:var(--muted);font-size:12px">incl. ${money(p.postageCharged)} postage</span>`:""}</span><span class="num">${amt?money(amt):`<span class="chip">${esc(p.status)}</span>`}</span>`}); });
   if(!rows.length) return "";
   rows.sort((a,b)=>b.d.localeCompare(a.d));
   const st=clientStats(c.name);
