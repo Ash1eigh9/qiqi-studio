@@ -191,7 +191,7 @@ a.btn{text-decoration:none;display:inline-block}
 .hello{font-family:var(--display);font-style:italic;font-size:21px;color:var(--wine);line-height:1.2}
 .hello-sub{color:var(--muted);font-size:14px}
 .tier{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;padding:2px 8px;border-radius:999px;color:var(--ink);vertical-align:1px;white-space:nowrap}
-.tier-classic{background:var(--t-classic)}.tier-soft{background:var(--t-soft)}.tier-sweet{background:var(--t-sweet)}.tier-slay{background:var(--t-slay);color:var(--t-slay-fg)}.tier-none{background:var(--line)}
+.tier-classic{background:var(--t-classic)}.tier-soft{background:var(--t-soft)}.tier-sweet{background:var(--t-sweet)}.tier-slay{background:var(--t-slay);color:var(--t-slay-fg)}.tier-none,.tier-pressapply{background:var(--line)}
 .mix{display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--line);gap:2px}
 .mix span{display:block;min-width:6px}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
@@ -272,6 +272,7 @@ const SETS = [
   {id:"soft",name:"Soft Girl · Tier 1",price:38},
   {id:"sweet",name:"Sweet Spot · Tier 2",price:48},
   {id:"slay",name:"Full Slay · Tier 3",price:58},
+  {id:"pressapply",name:"Press-on application · cuticle work + solid nail gel glue",price:12},
   {id:"none",name:"No set (repair / removal only)",price:0}];
 const EXT = [{id:"none",name:"None",price:0},{id:"gelx",name:"Gel-X (+$15)",price:15},{id:"dual",name:"Dual form (+$25)",price:25}];
 const REMOVAL = [{id:"none",name:"None",price:0},{id:"qiqinew",name:"QiQi set + new set (free)",price:0},{id:"qiqi",name:"QiQi set only ($8)",price:8},{id:"other",name:"Other salon's work ($10)",price:10}];
@@ -500,7 +501,6 @@ const SCHEMA = {
     {k:"tier",l:"Tier",t:"select",o:opt(PRESS)},{k:"long",l:"Long (+$5)",t:"check"},
     {k:"shape",l:"Shape",t:"select",o:opt(SHAPES)},{k:"length",l:"Length",t:"select",o:opt(LENGTHS)},
     {k:"sizes",l:"Sizes (thumb → pinky)",t:"text"},{k:"extras",l:"Extra charms / 3D ($)",t:"money"},
-    {k:"apply",l:"Application in studio (+$12): cuticle work + solid nail gel glue",t:"check",full:true},
     {k:"design",l:"Design notes",t:"text",full:true},{k:"promo",l:"Promo / offer used",t:"text",promo:true,full:true},
     {calc:true},
     {k:"price",l:"Set price charged ($)",t:"money",auto:true},{k:"status",l:"Status",t:"select",o:opt(PRESS_STATUS)},
@@ -822,7 +822,8 @@ function reviewsPanel(m){
 let CO=null;
 function breakdown(a){
   const L=[]; const set=byId(SETS,a.service);
-  if(set.price) L.push([set.name.split(" \u00b7 ")[0]+(a.design?` \u00b7 ${a.design}`:""),set.price]);
+  if(set.id==="pressapply") L.push(["Press-on application (cuticle work + solid nail gel glue)",set.price]);
+  else if(set.price) L.push([set.name.split(" \u00b7 ")[0]+(a.design?` \u00b7 ${a.design}`:""),set.price]);
   const ex=byId(EXT,a.extension); if(ex.price) L.push(["Extensions \u00b7 "+ex.name.split(" (")[0],ex.price]);
   if(a.hardGel) L.push(["Hard gel overlay",8]);
   if(+a.singleExt) L.push([`Single nail extension \u00d7 ${a.singleExt}`,a.singleExt*3]);
