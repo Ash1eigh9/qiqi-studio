@@ -277,6 +277,8 @@ const SETS = [
 const EXT = [{id:"none",name:"None",price:0},{id:"gelx",name:"Gel-X (+$15)",price:15},{id:"dual",name:"Dual form (+$25)",price:25}];
 const REMOVAL = [{id:"none",name:"None",price:0},{id:"qiqinew",name:"QiQi set + new set (free)",price:0},{id:"qiqi",name:"QiQi set only ($8)",price:8},{id:"other",name:"Other salon's work ($10)",price:10}];
 const PRESS = [{id:"plain",name:"Plain",price:18},{id:"soft",name:"Soft Girl",price:28},{id:"sweet",name:"Sweet Spot",price:38},{id:"slay",name:"Full Slay",price:48}];
+const PRESS_SET = [{id:"",name:"None / client's own",price:0}].concat(PRESS.map(x=>({id:x.id,name:`QiQi ${x.name} ($${x.price})`,price:x.price})));
+const pressSetPrice = v => v.pressTier ? byId(PRESS_SET,v.pressTier).price + (v.pressLong?5:0) : 0;
 const LENGTHS = ["","Short","Medium","Long"], SHAPES = ["","Almond","Square","Ballerina"];
 const SOURCES = ["","Friend","Referral","Cold"];
 
@@ -461,7 +463,7 @@ const byId = (a,id) => a.find(x=>x.id===id) || a[0];
 const apptCalc = v => {
   const n = k => +v[k] || 0;
   return byId(SETS,v.service).price + byId(EXT,v.extension).price + (v.hardGel?8:0)
-    + n("singleExt")*3 + n("repair")*2 + n("charms") + byId(REMOVAL,v.removal).price - n("discount");
+    + n("singleExt")*3 + n("repair")*2 + n("charms") + byId(REMOVAL,v.removal).price + pressSetPrice(v) - n("discount");
 };
 const PRESS_APPLY = 12;
 const pressCalc = v => byId(PRESS,v.tier).price + (v.long?5:0) + (v.apply?PRESS_APPLY:0) + (+v.extras||0);
@@ -475,6 +477,7 @@ const SCHEMA = {
     {k:"duration",l:"Time taken (minutes)",t:"number"},
     {s:"The set"},
     {k:"service",l:"Set",t:"select",o:opt(SETS),full:true},
+    {k:"pressTier",l:"Press-on set bought (for application)",t:"select",o:opt(PRESS_SET)},{k:"pressLong",l:"Long press-ons (+$5)",t:"check"},
     {k:"extension",l:"Extensions",t:"select",o:opt(EXT)},{k:"hardGel",l:"Hard gel overlay (+$8)",t:"check"},
     {k:"length",l:"Length",t:"select",o:opt(LENGTHS)},{k:"shape",l:"Shape",t:"select",o:opt(SHAPES)},
     {k:"singleExt",l:"Single nail ext. ($3/nail)",t:"number"},{k:"repair",l:"Nail repair ($2/nail)",t:"number"},
@@ -568,6 +571,7 @@ function monthSummary(m){
 }
 function apptSummary(a){
   const bits=[byId(SETS,a.service).name.split(" · ")[0]];
+  if(a.pressTier) bits.push(byId(PRESS,a.pressTier).name+" press-ons"+(a.pressLong?" (long)":""));
   if(a.extension && a.extension!=="none") bits.push(byId(EXT,a.extension).name.split(" (")[0]);
   if(a.hardGel) bits.push("hard gel");
   if(a.length||a.shape) bits.push([a.length,a.shape].filter(Boolean).join(" ").toLowerCase());
@@ -824,6 +828,7 @@ function breakdown(a){
   const L=[]; const set=byId(SETS,a.service);
   if(set.id==="pressapply") L.push(["Press-on application (cuticle work + solid nail gel glue)",set.price]);
   else if(set.price) L.push([set.name.split(" \u00b7 ")[0]+(a.design?` \u00b7 ${a.design}`:""),set.price]);
+  if(a.pressTier) L.push([`Press-on set \u00b7 ${byId(PRESS,a.pressTier).name}${a.pressLong?" (long)":""}`,pressSetPrice(a)]);
   const ex=byId(EXT,a.extension); if(ex.price) L.push(["Extensions \u00b7 "+ex.name.split(" (")[0],ex.price]);
   if(a.hardGel) L.push(["Hard gel overlay",8]);
   if(+a.singleExt) L.push([`Single nail extension \u00d7 ${a.singleExt}`,a.singleExt*3]);
