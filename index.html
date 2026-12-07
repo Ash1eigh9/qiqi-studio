@@ -192,6 +192,7 @@ a.btn{text-decoration:none;display:inline-block}
 .hello-sub{color:var(--muted);font-size:14px}
 .tier{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;padding:2px 8px;border-radius:999px;color:var(--ink);vertical-align:1px;white-space:nowrap}
 .tier-classic{background:var(--t-classic)}.tier-soft{background:var(--t-soft)}.tier-sweet{background:var(--t-sweet)}.tier-slay{background:var(--t-slay);color:var(--t-slay-fg)}.tier-none,.tier-pressapply{background:var(--line)}
+.durin{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.durin input{width:72px;max-width:72px}
 .mix{display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--line);gap:2px}
 .mix span{display:block;min-width:6px}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
@@ -280,6 +281,7 @@ const PRESS = [{id:"plain",name:"Plain",price:18},{id:"soft",name:"Soft Girl",pr
 const PRESS_SET = [{id:"",name:"None / client's own",price:0}].concat(PRESS.map(x=>({id:x.id,name:`QiQi ${x.name} ($${x.price})`,price:x.price})));
 const pressSetPrice = v => v.pressTier ? byId(PRESS_SET,v.pressTier).price + (v.pressLong?5:0) : 0;
 const LENGTHS = ["","Short","Medium","Long"], SHAPES = ["","Almond","Square","Ballerina"];
+const PRESS_APPLY_PRICE = 12;
 const SOURCES = ["","Friend","Referral","Cold"];
 
 /* ---------- fun ---------- */
@@ -370,9 +372,9 @@ function trophyShelf(){
 }
 
 /* ---------- loyalty card ---------- */
-const LOY={size:8,gifts:{4:"free add-on (up to $8)",8:"$15 off the set"},short:{4:"free<br>add-on",8:"$15<br>off"}};
+const LOY={size:8,gifts:{4:"free add-on (up to $8) or free press-on application",8:"$15 off the set"},short:{4:"free<br>add-on",8:"$15<br>off"}};
 const CARD_BASE=new URL("card.html",location.href).href;
-const PROMOS=["Referral: friend's first set","New client: $5 off first set","Birthday month","Bring a friend (book together)","Rebook within 3 weeks","Seasonal set","Flash slot (last-minute)","Press-on bundle"];
+const PROMOS=["Referral: friend's first set","New client: $5 off first set","Birthday month","Bring a friend (book together)","Rebook within 3 weeks","Seasonal set","Flash slot (last-minute)","Press-on bundle","Press-on re-order refresh ($5 off 2nd set in 60 days)","Press-on set + application ($8 application)","Press-on seasonal drop","Press-on bring-a-friend (free long)"];
 const dl={save:async({filename,data})=>{ const u=URL.createObjectURL(data); const a=document.createElement("a"); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),5000); }};
 async function syncCard(c){
   if(!c||!c.id) return;
@@ -465,8 +467,7 @@ const apptCalc = v => {
   return byId(SETS,v.service).price + byId(EXT,v.extension).price + (v.hardGel?8:0)
     + n("singleExt")*3 + n("repair")*2 + n("charms") + byId(REMOVAL,v.removal).price + pressSetPrice(v) - n("discount");
 };
-const PRESS_APPLY = 12;
-const pressCalc = v => byId(PRESS,v.tier).price + (v.long?5:0) + (v.apply?PRESS_APPLY:0) + (+v.extras||0);
+const pressCalc = v => byId(PRESS,v.tier).price + (v.long?5:0) + (v.apply?12:0) + (+v.extras||0);
 
 /* ---------- schemas ---------- */
 const SCHEMA = {
@@ -474,7 +475,7 @@ const SCHEMA = {
     {k:"clientName",l:"Client",t:"text",list:true,full:true,req:true},
     {k:"source",l:"How they booked",t:"select",o:opt(SOURCES)},{k:"referredBy",l:"Referred by (if referral)",t:"text"},
     {k:"date",l:"Date",t:"date",req:true},{k:"time",l:"Time",t:"time"},
-    {k:"duration",l:"Time taken (minutes)",t:"number"},
+    {k:"duration",l:"Time taken",t:"dur"},
     {s:"The set"},
     {k:"service",l:"Set",t:"select",o:opt(SETS),full:true},
     {k:"pressOrder",l:"Applying a press-on order they already paid",t:"select",dyn:v=>pressOrderOpts(v),full:true},
@@ -851,8 +852,12 @@ function breakdown(a){
   return L;
 }
 function loyaltyFor(a){
-  if(a.chopped||a.pressOrder) return null; const c=clientByName(a.clientName); const nx=c?nextChop(c):1;
+  const po=linkedOrder(a);
+  if(po&&po.chopped){ const used=S.appts.some(x=>x.id!==a.id&&x.pressOrder===po.id&&x.loyaltyReward);
+    return po.chopNo===4&&!used&&a.service==="pressapply"?{nx:4,label:"Loyalty reward \u00b7 free press-on application (chop 4 on their order)",amount:PRESS_APPLY_PRICE}:null; }
+  if(a.chopped) return null; const c=clientByName(a.clientName); const nx=c?nextChop(c):1;
   if(nx===8) return {nx,label:"Loyalty reward \u00b7 chop 8 ($15 off)",amount:15};
+  if(nx===4&&a.service==="pressapply") return {nx,label:"Loyalty reward \u00b7 free press-on application",amount:PRESS_APPLY_PRICE};
   if(nx===4){ const addons=(a.hardGel?8:0)+(+a.charms||0); const amt=Math.min(8,addons); return {nx,label:amt?"Loyalty reward \u00b7 free add-on":"Loyalty reward \u00b7 free add-on",amount:amt,none:!amt}; }
   return {nx,amount:0};
 }
@@ -889,7 +894,7 @@ function renderCo(){
       <div class="panel" style="display:grid;gap:10px">${rcptHTML(a).replace('class="rcpt"','class="rcpt" style="color:var(--ink)"')}
       ${r&&r.amount?`<label class="chk" style="padding-top:0"><input type="checkbox" id="coreward" ${CO.applyReward?"checked":""}> Apply loyalty reward (this set is chop ${r.nx})</label>`:""}
       ${r&&r.none?`<div class="chip ok" style="white-space:normal">This set is chop 4: a free add-on (up to $8) is due, but none was added. Edit the booking to add one.</div>`:""}
-      <label for="codur" style="margin-top:4px">Time taken (minutes)${a.startedAt&&!+a.duration?" \u00b7 from your timer":""}<input id="codur" type="number" min="0" step="5" inputmode="numeric" value="${CO.duration||""}" placeholder="e.g. 150" style="max-width:160px"></label></div>
+      <label for="codur" style="margin-top:4px">Time taken${a.startedAt&&!+a.duration?" \u00b7 from your timer":""}${durInputs("codur",CO.duration)}</label></div>
       ${META.settings.paynow?"":`<div class="notice">PayNow isn't set up yet, so no QR will show. Upload your PayNow QR in Money \u2192 PayNow.</div>`}
       <div class="loy-btns"><button type="button" data-edit="appts:${a.id}">Edit booking</button><button type="button" class="primary" data-costep="2" style="flex:1">Show client \u2192</button></div>
       <p class="hello-sub" style="margin:0">Next, hand your phone to ${esc(first)}. They'll see the bill, pay with PayNow and tick how happy they are.</p>`;
@@ -940,7 +945,7 @@ async function finishCheckout(paid){
   $("#f_status").value="Done";
   if(T.reward){ $("#f_discount").value=round2((+a.discount||0)+T.reward); }
   editing.touched=true; $("#f_price").value=T.total;
-  if(CO_duration) $("#f_duration").value=CO_duration;
+  if(CO_duration){ $("#f_duration_h").value=Math.floor(CO_duration/60); $("#f_duration_m").value=CO_duration%60; }
   $("#frm").requestSubmit();
 }
 
@@ -1016,6 +1021,7 @@ function openForm(kind,id,preset){
     if(f.calc){ h+=`<div class="suggest" id="sugg"></div>`; return; }
     if(f.lines){ h+=`<div class="full lines" id="lines"></div>`; return; }
     const id="f_"+f.k, val=v[f.k]??"", cls=f.full?"full":"";
+    if(f.t==="dur"){ h+=`<label class="${cls}">${f.l}${durInputs(id,+val||0)}</label>`; return; }
     if(f.t==="check") h+=`<label class="chk ${cls}"><input type="checkbox" id="${id}" ${val?"checked":""}> ${f.l}</label>`;
     else if(f.t==="select") h+=`<label class="${cls}">${f.l}<select id="${id}">${(f.dyn?f.dyn(v):f.o).map(o=>`<option value="${esc(o.v)}" ${o.v===val?"selected":""}>${esc(o.l)}</option>`).join("")}</select></label>`;
     else if(f.t==="textarea") h+=`<label class="${cls}">${f.l}<textarea id="${id}">${esc(val)}</textarea></label>`;
@@ -1037,9 +1043,12 @@ function defaults(kind){
     supplies:{category:SUP_CAT[0],qty:1,reorderAt:1},
     expenses:{date:t,category:"Supplies",arrival:"Received"},clients:{}}[kind];
 }
+function durInputs(id,mins){ const h=mins?Math.floor(mins/60):"", m=mins?mins%60:"";
+  return `<span class="durin"><input id="${id}_h" type="number" min="0" max="12" inputmode="numeric" value="${h}" placeholder="0" aria-label="Hours"> hr <input id="${id}_m" type="number" min="0" max="59" step="5" inputmode="numeric" value="${m}" placeholder="0" aria-label="Minutes"> min</span>`; }
+function readDur(id){ const h=+($("#"+id+"_h")||{}).value||0, m=+($("#"+id+"_m")||{}).value||0; return Math.max(0,Math.round(h*60+m)); }
 function readForm(){
   const sc=SCHEMA[editing.kind], out={};
-  sc.fields.forEach(f=>{ if(!f.k) return; const el=$("#f_"+f.k); if(!el) return;
+  sc.fields.forEach(f=>{ if(!f.k) return; if(f.t==="dur"){ if($("#f_"+f.k+"_h")) out[f.k]=readDur("f_"+f.k); return; } const el=$("#f_"+f.k); if(!el) return;
     if(f.t==="check") out[f.k]=el.checked;
     else if(f.t==="money"||f.t==="number") out[f.k]= el.value===""? (f.k==="reorderAt"?"":0) : +el.value;
     else out[f.k]=el.value.trim(); });
@@ -1056,10 +1065,11 @@ async function save(e){
   e.preventDefault();
   const {kind,id,rec}=editing, sc=SCHEMA[kind]; let v=readForm();
   if(rec){ const {id:_x,...old}=rec; v={...old,...v}; v.createdAt=rec.createdAt||Date.now(); } else v.createdAt=Date.now();
-  const earns=(kind==="appts"&&v.status==="Done"&&!v.pressOrder)||(kind==="presson"&&PRESS_PAID.includes(v.status));
+  const po=kind==="appts"?linkedOrder(v):null;
+  const earns=(kind==="appts"&&v.status==="Done"&&!(po&&po.chopped))||(kind==="presson"&&PRESS_PAID.includes(v.status)&&v.tier!=="plain");
   const doChop=earns && !(rec&&rec.chopped) && !!v.clientName;
   if(doChop) v.chopped=true;
-  let chopped=null, refMsg=""; const why=kind==="appts"?"set":"press-on";
+  let chopped=null, orderChop=0, refMsg=""; const why=kind==="appts"?"set":"press-on";
   if(sc.calc && (v.price===0||v.price==="") && !editing.touched) v.price=sc.calc(v);
   const btn=e.submitter; if(btn) btn.disabled=true;
   try{
@@ -1088,17 +1098,18 @@ async function save(e){
         const nref=db.collection("clients").doc();
         await nref.set({name:v.clientName,createdAt:Date.now(),length:v.length||"",shape:v.shape||"",sizes:kind==="presson"?(v.sizes||""):"",source:v.source||"",referredBy:v.referredBy||"",
           stamps:doChop?(isRef?2:1):0,cardsDone:0,chopLog:doChop?(isRef?[{d:today(),why:"referral bonus"},{d:today(),why}]:[{d:today(),why}]):[],...(isRef?{refBonus:true}:{})});
-        if(doChop) chopped={id:nref.id,name:v.clientName,stamps:isRef?2:1};
+        if(doChop){ chopped={id:nref.id,name:v.clientName,stamps:isRef?2:1}; orderChop=chopped.stamps; }
         if(isRef) refMsg=await referrerBonus(v.referredBy,v.clientName,nref.id);
       } else {
         if(kind==="appts" && v.source && !ex.source) await db.collection("clients").doc(ex.id).update({source:v.source,referredBy:v.referredBy||""});
         const firstEarn=!ex.refBonus&&!(ex.chopLog||[]).length&&!stampsOf(ex)&&!cardsOf(ex);
         const isRef=doChop&&firstEarn&&(ex.source||v.source)==="Referral";
-        if(doChop) chopped=await chop(ex.id,why);
+        if(doChop){ chopped=await chop(ex.id,why); orderChop=stampsOf(chopped); }
         if(isRef){ chopped=await chop(ex.id,"referral bonus"); await db.collection("clients").doc(ex.id).update({refBonus:true}); ex.refBonus=true;
           refMsg=await referrerBonus(ex.referredBy||v.referredBy,v.clientName,ex.id); }
       }
     }
+    if(kind==="presson"&&orderChop) await ref.update({chopNo:orderChop});
     const celebrate=(kind==="appts"&&v.status==="Done"&&!(rec&&rec.status==="Done"))||(kind==="presson"&&PRESS_PAID.includes(v.status)&&!(rec&&PRESS_PAID.includes(rec.status)));
     if(chopped&&chopped.id) justChopped={id:chopped.id,at:Date.now()};
     $("#dlg").close();
@@ -1164,7 +1175,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ") && e.target.matches("[data-edit]")){ e.preventDefault(); e.target.click(); }});
 document.addEventListener("input",e=>{
   if(e.target.id==="cocomment"&&CO){ CO.comment=e.target.value; return; }
-  if(e.target.id==="codur"&&CO){ CO.duration=Math.max(0,Math.round(+e.target.value||0)); return; }
+  if((e.target.id==="codur_h"||e.target.id==="codur_m")&&CO){ CO.duration=readDur("codur"); return; }
   if(e.target.id==="cq"){ view.cq=e.target.value; const pos=e.target.selectionStart; render(); const el=$("#cq"); el.focus(); el.setSelectionRange(pos,pos); return; }
   if(e.target.id==="month"){ if(e.target.value){ view.month=e.target.value; render(); } return; }
   if(editing && editing.kind==="expenses"){

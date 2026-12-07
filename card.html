@@ -73,8 +73,8 @@ ul{margin:0;padding-left:18px;display:grid;gap:6px}
   <div class="box">
     <h2>How it works</h2>
     <ul>
-      <li>Get <b>1 chop</b> for every nail set or custom press-on order.</li>
-      <li><b>Chop 4:</b> a free add-on, up to $8 (hard gel overlay or extra charms).</li>
+      <li>Get <b>1 chop</b> for every nail set, or for every press-on order of $28 and up (Soft Girl, Sweet Spot or Full Slay).</li>
+      <li><b>Chop 4:</b> a free add-on, up to $8 (hard gel overlay or extra charms), or free application of your press-on set ($12).</li>
       <li><b>Chop 8:</b> $15 off that set. Then a fresh card starts.</li>
       <li><b>Refer a friend:</b> when they book, you both get a bonus chop.</li>
       <li>Your card updates by itself after every visit. Save this page or add it to your home screen. Lost the link? Just tell QiQi your name.</li>
@@ -124,7 +124,7 @@ else {
     document.getElementById("pbar").innerHTML=`<i style="width:${stamps/SIZE*100}%"></i><b class="${stamps>=4?"got":""}" style="left:50%" title="Chop 4">\ud83c\udf81</b><b class="${stamps>=SIZE?"got":""}" style="left:calc(100% - 10px)" title="Chop 8">$</b>`;
     const next=stamps>=SIZE?1:stamps+1, left=SIZE-stamps; let msg;
     if(stamps>=SIZE) msg="Card complete! Your $15 off was on this set. Your next visit starts a new card.";
-    else if(next===4) msg="Your next set is chop 4: a free add-on is on us.";
+    else if(next===4) msg="Your next set is chop 4: a free add-on or free press-on application is on us.";
     else if(next===SIZE) msg="Your next set is chop 8: $15 off!";
     else if(stamps<4) msg=`${4-stamps} more chop${4-stamps>1?"s":""} to go until your free add-on! (${stamps}/${SIZE})`;
     else msg=`${left} more chop${left>1?"s":""} to go until $15 off! (${stamps}/${SIZE})`;
