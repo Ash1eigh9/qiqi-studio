@@ -851,6 +851,7 @@ function breakdown(a){
   if(Math.abs(price-listed)>0.009) L.push([price>listed?"Custom extras":"Price adjustment",round2(price-listed)]);
   return L;
 }
+function defaultChop(a){ if(a.chopped) return null; const po=linkedOrder(a); if(po&&po.chopped) return false; return (+a.price||0)>0; }
 function loyaltyFor(a){
   const po=linkedOrder(a);
   if(po&&po.chopped){ const used=S.appts.some(x=>x.id!==a.id&&x.pressOrder===po.id&&x.loyaltyReward);
@@ -878,7 +879,7 @@ const coRef=a=>("QIQI "+(a.clientName||"").split(" ")[0].toUpperCase().replace(/
 function startCheckout(id){
   const a=S.appts.find(x=>x.id===id); if(!a) return;
   if($("#dlg").open) $("#dlg").close();
-  CO={id,step:1,ticks:{pricing:false,colour:false,design:false},comment:"",reward:loyaltyFor(a),applyReward:true,duration:+a.duration||elapsedMin(a)};
+  CO={id,step:1,ticks:{pricing:false,colour:false,design:false},comment:"",reward:loyaltyFor(a),applyReward:true,giveChop:defaultChop(a),duration:+a.duration||elapsedMin(a)};
   $("#co").hidden=false; document.body.style.overflow="hidden"; renderCo(); $("#co").scrollTop=0;
 }
 function closeCo(){ CO=null; $("#co").hidden=true; $("#co").classList.remove("co-client"); document.body.style.overflow=""; }
@@ -893,6 +894,7 @@ function renderCo(){
     box.innerHTML=`<div class="bar"><h2>Checkout \u00b7 ${esc(a.clientName)}</h2><button type="button" class="ghost" data-coclose>Close</button></div>
       <div class="panel" style="display:grid;gap:10px">${rcptHTML(a).replace('class="rcpt"','class="rcpt" style="color:var(--ink)"')}
       ${r&&r.amount?`<label class="chk" style="padding-top:0"><input type="checkbox" id="coreward" ${CO.applyReward?"checked":""}> Apply loyalty reward (this set is chop ${r.nx})</label>`:""}
+      ${CO.giveChop===null?`<div class="hello-sub" style="font-size:13px">\u2726 Already chopped for this visit.</div>`:`<label class="chk" style="padding-top:0"><input type="checkbox" id="cochop" ${CO.giveChop?"checked":""}> Give ${esc(first)} a chop for this visit${CO.giveChop?"":" <span class=\"hello-sub\" style=\"font-size:12px\">(off: nothing new was spent)</span>"}</label>`}
       ${r&&r.none?`<div class="chip ok" style="white-space:normal">This set is chop 4: a free add-on (up to $8) is due, but none was added. Edit the booking to add one.</div>`:""}
       <label for="codur" style="margin-top:4px">Time taken${a.startedAt&&!+a.duration?" \u00b7 from your timer":""}${durInputs("codur",CO.duration)}</label></div>
       ${META.settings.paynow?"":`<div class="notice">PayNow isn't set up yet, so no QR will show. Upload your PayNow QR in Money \u2192 PayNow.</div>`}
@@ -902,8 +904,8 @@ function renderCo(){
   }
   if(CO.step===2){
     const c=clientByName(a.clientName)||{name:a.clientName,stamps:0};
-    const st=stampsOf(c), preview={...c,id:"__preview",stamps:st>=LOY.size?1:st+1,cardsDone:cardsOf(c)+(st+1===LOY.size?1:0)};
-    justChopped={id:"__preview",at:Date.now()};
+    const st=stampsOf(c), preview=CO.giveChop?{...c,id:"__preview",stamps:st>=LOY.size?1:st+1,cardsDone:cardsOf(c)+(st+1===LOY.size?1:0)}:{...c,id:"__preview"};
+    if(CO.giveChop) justChopped={id:"__preview",at:Date.now()};
     const pn=META.settings.paynow&&T.due>0?paynowPayload(META.settings.paynow,T.due,coRef(a)):"";
     box.innerHTML=back(1)+sheet(`<div class="co-hi">Thank you, ${esc(first)} \u2726</div>${rcptHTML(a)}
       ${T.due<=0?`<div class="co-hi" style="font-size:20px">Nothing more to pay \ud83c\udf89</div>`:pn?`<div class="qrbox">${qrSVG(pn)}<div class="pn">PayNow \u00b7 ${money(T.due)}</div><small>Scan with your banking app. The amount and reference (${esc(coRef(a))}) are filled in.</small></div>`:`<div class="co-hi" style="font-size:18px">Please PayNow ${money(T.due)} to QiQi</div>`}
@@ -939,7 +941,7 @@ async function finishCheckout(paid){
   const a=S.appts.find(x=>x.id===CO.id); if(!a) return closeCo();
   const T=coTotals(a), review={pricing:!!CO.ticks.pricing,colour:!!CO.ticks.colour,design:!!CO.ticks.design,comment:CO.comment.trim(),at:Date.now()};
   if(!paid){ try{ await db.collection("appointments").doc(a.id).update({review}); toast("Review saved. Booking left open until paid."); }catch(err){ handleWriteErr(err); } closeCo(); return; }
-  Object.assign(a,{review,paid:true,paidAt:Date.now(),loyaltyReward:T.reward});
+  Object.assign(a,{review,paid:true,paidAt:Date.now(),loyaltyReward:T.reward,...(CO.giveChop===null?{}:{chopChoice:CO.giveChop?"yes":"no"})});
   const CO_duration=CO.duration;
   closeCo(); openForm("appts",a.id); $("#dlg").classList.add("ghost-submit");
   $("#f_status").value="Done";
@@ -1066,7 +1068,7 @@ async function save(e){
   const {kind,id,rec}=editing, sc=SCHEMA[kind]; let v=readForm();
   if(rec){ const {id:_x,...old}=rec; v={...old,...v}; v.createdAt=rec.createdAt||Date.now(); } else v.createdAt=Date.now();
   const po=kind==="appts"?linkedOrder(v):null;
-  const earns=(kind==="appts"&&v.status==="Done"&&!(po&&po.chopped))||(kind==="presson"&&PRESS_PAID.includes(v.status)&&v.tier!=="plain");
+  const earns=(kind==="appts"&&v.status==="Done"&&(v.chopChoice?v.chopChoice==="yes":(!(po&&po.chopped)&&(+v.price||0)>0)))||(kind==="presson"&&PRESS_PAID.includes(v.status)&&v.tier!=="plain");
   const doChop=earns && !(rec&&rec.chopped) && !!v.clientName;
   if(doChop) v.chopped=true;
   let chopped=null, orderChop=0, refMsg=""; const why=kind==="appts"?"set":"press-on";
@@ -1204,6 +1206,7 @@ document.addEventListener("submit",async e=>{
     : x.code==="auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again." : "Couldn't sign in ("+x.code+")."; er.hidden=false; }
 });
 document.addEventListener("change",async e=>{
+  if(e.target.id==="cochop"&&CO){ CO.giveChop=e.target.checked; renderCo(); return; }
   if(e.target.id==="coreward"&&CO){ CO.applyReward=e.target.checked; renderCo(); return; }
   if(e.target.id==="pnfile"&&e.target.files[0]){
     try{ const data=await readQrFromImage(e.target.files[0]);
