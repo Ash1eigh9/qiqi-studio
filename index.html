@@ -192,6 +192,7 @@ a.btn{text-decoration:none;display:inline-block}
 .hello-sub{color:var(--muted);font-size:14px}
 .tier{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;padding:2px 8px;border-radius:999px;color:var(--ink);vertical-align:1px;white-space:nowrap}
 .tier-classic{background:var(--t-classic)}.tier-soft{background:var(--t-soft)}.tier-sweet{background:var(--t-sweet)}.tier-slay{background:var(--t-slay);color:var(--t-slay-fg)}.tier-none,.tier-pressapply{background:var(--line)}
+.hl{outline:2px solid var(--gold);outline-offset:4px;border-radius:10px}
 .durin{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.durin input{width:72px;max-width:72px}
 .mix{display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--line);gap:2px}
 .mix span{display:block;min-width:6px}
@@ -616,6 +617,8 @@ function rToday(){
   const noDep = upcoming.filter(a=>+a.deposit>0 && !a.depositPaid);
   const att = [];
   S.clients.filter(c=>c.refPending).forEach(c=>att.push(`<div><span>Referral bonus for <b>${esc(c.refPending)}</b> (referred ${esc(c.name)}). Add them as a client, then chop.</span><button type="button" class="mini" data-refdone="${c.id}">Done</button></div>`));
+  const wk=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+  real(S.appts).filter(a=>a.status==="Done"&&!(+a.duration>0)&&(a.date||"")>=wk&&(a.date||"")<=t&&a.service!=="none").sort((x,y)=>(y.date||"").localeCompare(x.date||"")).forEach(a=>att.push(`<div><span>Add time taken for <b>${esc(a.clientName)}</b>'s set \u00b7 ${fmtShort(a.date)}</span><button type="button" class="mini" data-addtime="${a.id}">Add time \u23f1</button></div>`));
   overdue.forEach(a=>att.push(`<div data-edit="appts:${a.id}" class="row" tabindex="0" style="display:flex;justify-content:space-between"><span>Update past booking: <b>${esc(a.clientName)}</b> · ${fmtShort(a.date)}</span><span class="chip bad">Mark done?</span></div>`));
   toShip.forEach(p=>att.push(`<div><span>Press-ons for <b>${esc(p.clientName)}</b>${exChip(p)}</span><span>${statusChip(p.status)} ${p.due?`<span class="chip ${p.due<t?"bad":""}">ship by ${fmtShort(p.due)}</span>`:""}</span></div>`));
   upcoming.forEach(a=>{ const c=clientByName(a.clientName); if(!c) return; const nx=nextChop(c); if(LOY.gifts[nx]) att.push(`<div><span>Loyalty reward: <b>${esc(a.clientName)}</b> · ${fmtShort(a.date)}</span><span class="chip ok">chop ${nx}: ${LOY.gifts[nx]}</span></div>`); });
@@ -671,7 +674,7 @@ function apptRow(a,showDay){
     <div class="when">${showDay?`<div style="font-size:12px;color:var(--muted);font-weight:500">${fmtShort(a.date)}</div>`:""}${fmtTime(a.time)}</div>
     <div class="mid"><div class="t">${esc(a.clientName)}${exChip(a)} <span class="tier tier-${esc(a.service||"none")}">${esc(byId(SETS,a.service).name.split(" \u00b7 ")[0])}</span></div><div class="s">${esc(apptSummary(a).split(" \u00b7 ").slice(1).join(" \u00b7 ")||"")}${a.design?" · "+esc(a.design):""}</div></div>
     <div class="end"><span class="num">${money(a.price)}${+a.tip&&a.status==="Done"?` <span style="color:var(--muted);font-size:12px">+${money(a.tip)} tip</span>`:""}</span>
-    ${quick?`<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${a.startedAt?`<span class="chip warn" data-timer="${a.startedAt}">\u23f1 ${fmtDur(elapsedMin(a))}</span>`:(a.date===t?`<button class="mini" data-start="${a.id}">Start \u23f1</button>`:"")}<button class="mini primary" data-checkout="${a.id}">Checkout</button></span>`:`${statusChip(a.status)}${a.status==="Done"&&+a.duration?`<span class="hello-sub" style="font-size:12px">\u23f1 ${fmtDur(a.duration)}</span>`:""}`}</div></div>`;
+    ${quick?`<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${a.startedAt?`<span class="chip warn" data-timer="${a.startedAt}">\u23f1 ${fmtDur(elapsedMin(a))}</span>`:(a.date===t?`<button class="mini" data-start="${a.id}">Start \u23f1</button>`:"")}<button class="mini primary" data-checkout="${a.id}">Checkout</button></span>`:`${statusChip(a.status)}${a.status==="Done"?(+a.duration?`<button class="mini" data-addtime="${a.id}" title="Edit time taken">\u23f1 ${fmtDur(a.duration)}</button>`:`<button class="mini" data-addtime="${a.id}">Add time \u23f1</button>`):""}`}</div></div>`;
 }
 function rBookings(){
   const t=today(); let rows=[...S.appts];
@@ -1140,6 +1143,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.rmline!==undefined && editing){ editing.lines.splice(+t.dataset.rmline,1); renderLines(); updateOrderTotal(); return; }
   if(t.dataset.neworder!==undefined){ const low=S.supplies.filter(isLow); openForm("expenses",null,{arrival:"On the way",category:"Supplies",lines:t.dataset.neworder==="low"?low.map(x=>({supplyId:x.id,qty:1,cost:+x.unitCost||""})):[{supplyId:"",qty:1,cost:""}]}); return; }
   if(t.dataset.start){ e.stopPropagation(); try{ await db.collection("appointments").doc(t.dataset.start).update({startedAt:Date.now()}); toast("Timer started \u23f1 Good luck!"); }catch(err){ handleWriteErr(err); } return; }
+  if(t.dataset.addtime){ e.stopPropagation(); openForm("appts",t.dataset.addtime); const h=$("#f_duration_h"); if(h){ h.scrollIntoView({block:"center"}); h.focus(); h.closest("label").classList.add("hl"); } return; }
   if(t.dataset.checkout){ e.stopPropagation(); startCheckout(t.dataset.checkout); return; }
   if(t.dataset.coclose!==undefined){ closeCo(); return; }
   if(t.dataset.costep){ if(CO){ CO.step=+t.dataset.costep; renderCo(); $("#co").scrollTop=0; } return; }
