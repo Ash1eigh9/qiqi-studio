@@ -1049,7 +1049,7 @@ function defaults(kind){
     expenses:{date:t,category:"Supplies",arrival:"Received"},clients:{}}[kind];
 }
 function durInputs(id,mins){ const h=mins?Math.floor(mins/60):"", m=mins?mins%60:"";
-  return `<span class="durin"><input id="${id}_h" type="number" min="0" max="12" inputmode="numeric" value="${h}" placeholder="0" aria-label="Hours"> hr <input id="${id}_m" type="number" min="0" max="59" step="5" inputmode="numeric" value="${m}" placeholder="0" aria-label="Minutes"> min</span>`; }
+  return `<span class="durin"><input id="${id}_h" type="number" min="0" max="12" inputmode="numeric" value="${h}" placeholder="0" aria-label="Hours"> hr <input id="${id}_m" type="number" min="0" max="59" step="1" inputmode="numeric" value="${m}" placeholder="0" aria-label="Minutes"> min</span>`; }
 function readDur(id){ const h=+($("#"+id+"_h")||{}).value||0, m=+($("#"+id+"_m")||{}).value||0; return Math.max(0,Math.round(h*60+m)); }
 function readForm(){
   const sc=SCHEMA[editing.kind], out={};
